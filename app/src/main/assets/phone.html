@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2a0a12">
+<title>Palabas</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --curtain: #2a0a12; --frame: #5c1524; --bulb: #ffc247; --light: #fff6e0; --soft: #d9b8a8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--curtain); color: var(--light); font: 17px/1.45 system-ui, sans-serif; }
+  main { max-width: 34rem; margin: 0 auto; padding: 20px 16px 40px; }
+  .sign { border-radius: 14px; padding: 18px; background: radial-gradient(circle at 9px 9px, var(--bulb) 3.4px, transparent 4px) 0 0 / 18px 18px round, var(--frame); }
+  .panel { background: var(--light); color: var(--curtain); padding: 14px; }
+  h1 { margin: 0 0 10px; font-size: 1.25rem; line-height: 1.2; }
+  h2 { margin: 28px 0 6px; font-size: 1rem; color: var(--bulb); }
+  textarea { display: block; width: 100%; min-height: 6.5rem; padding: 10px; font: inherit; font-size: 16px; color: inherit; background: #fff; border: 2px solid var(--frame); border-radius: 6px; resize: vertical; }
+  .buttons { display: flex; gap: 10px; margin-top: 12px; }
+  button { flex: 1; min-height: 50px; font: inherit; font-weight: 700; border-radius: 6px; border: 2px solid var(--frame); background: transparent; color: var(--frame); cursor: pointer; }
+  button.main { background: var(--frame); color: var(--light); }
+  button:disabled { opacity: .55; }
+  :focus-visible { outline: 3px solid var(--bulb); outline-offset: 2px; }
+  #said { margin: 14px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+  #said:empty { display: none; }
+  #said.bad { background: var(--light); color: #8e1022; padding: 10px 14px; border-radius: 6px; font-weight: 600; }
+  p, ol { margin: 0; overflow-wrap: anywhere; }
+  ol { padding-left: 1.4em; }
+  .hint { color: var(--soft); font-size: .95rem; margin-top: 28px; }
+</style>
+</head>
+<body>
+<main>
+  <form class="sign" id="form">
+    <div class="panel">
+      <h1><label for="links">Paste a Google Drive link</label></h1>
+      <textarea id="links" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://drive.google.com/file/d/..."></textarea>
+      <div class="buttons">
+        <button class="main" id="play">Play on TV</button>
+        <button id="queue" type="button">Add to queue</button>
+      </div>
+    </div>
+  </form>
+  <p id="said" role="status"></p>
+  <h2>On the TV</h2>
+  <p id="now">Nothing is playing.</p>
+  <div id="line" hidden><h2>Up next</h2><ol id="next"></ol></div>
+  <p class="hint">In Drive, share the video as "Anyone with the link", then copy its link. For several videos, put each link on its own line.</p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const base = location.pathname.replace(/\/$/, '');
+  let busy = false;
+
+  function say(text, bad) { $('said').textContent = text; $('said').className = bad ? 'bad' : ''; }
+
+  function show(state) {
+    $('now').textContent = state.now ? state.now : 'Nothing is playing.';
+    $('line').hidden = !state.next.length;
+    $('next').replaceChildren(...state.next.map(title => {
+      const li = document.createElement('li');
+      li.textContent = title;
+      return li;
+    }));
+  }
+
+  async function send(action) {
+    if (busy) return;
+    const text = $('links').value.trim();
+    if (!text) { say('Paste a Google Drive link first.', true); $('links').focus(); return; }
+    busy = true;
+    $('play').disabled = $('queue').disabled = true;
+    say('Checking the link...');
+    try {
+      const reply = await fetch(base + '/' + action, { method: 'POST', body: text });
+      const result = await reply.json();
+      show(result);
+      if (result.errors.length) {
+        const kept = result.added.length ? 'Sent to the TV: ' + result.added.join(', ') + '\n' : '';
+        say(kept + result.errors.join('\n'), true);
+      } else {
+        $('links').value = '';
+        say(action === 'play' ? 'Playing on the TV.' : 'Added to the queue.');
+      }
+    } catch (e) {
+      say('The TV did not answer. Open Palabas on the TV and stay on the same Wi-Fi.', true);
+    }
+    busy = false;
+    $('play').disabled = $('queue').disabled = false;
+  }
+
+  $('form').addEventListener('submit', e => { e.preventDefault(); send('play'); });
+  $('queue').addEventListener('click', () => send('queue'));
+
+  async function refresh() {
+    if (busy || document.hidden) return;
+    try {
+      const state = await (await fetch(base + '/state')).json();
+      if (!busy) show(state);
+    } catch (e) {
+      $('now').textContent = 'Not connected to the TV.';
+      $('line').hidden = true;
+    }
+  }
+  refresh();
+  setInterval(refresh, 4000);
+  document.addEventListener('visibilitychange', refresh);
+</script>
+</body>
+</html>

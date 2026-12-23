@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Palabas</string>
+    <style name="Theme.Palabas" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+    </style>
+    <color name="bg">#2A0A12</color>
+</resources>
